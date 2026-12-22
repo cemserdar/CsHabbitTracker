@@ -1,8 +1,10 @@
 package com.cemserdar.habittracker.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import java.time.LocalDate
+
+const val DEFAULT_HABIT_ICON = "star"
 
 @Entity(tableName = "habits")
 data class Habit(
@@ -11,7 +13,9 @@ data class Habit(
     val description: String,
     val color: Long, // Use ARGB format for Compose color
     val frequency: String = "DAILY", // Default frequency
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = DEFAULT_HABIT_ICON) val icon: String = DEFAULT_HABIT_ICON,
+    val reminderMinutes: Int? = null // Minutes after midnight, null when there is no reminder
 )
 
 @Entity(tableName = "habit_logs")

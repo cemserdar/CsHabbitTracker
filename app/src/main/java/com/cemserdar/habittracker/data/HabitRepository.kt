@@ -8,13 +8,10 @@ class HabitRepository(private val habitDao: HabitDao) {
     
     val allLogs: Flow<List<HabitLog>> = habitDao.getAllLogs()
 
-    fun getLogsForDate(date: String): Flow<List<HabitLog>> {
-        return habitDao.getLogsForDate(date)
-    }
+    suspend fun getHabitsWithReminder(): List<Habit> = habitDao.getHabitsWithReminder()
 
-    suspend fun insertHabit(habit: Habit) {
-        habitDao.insertHabit(habit)
-    }
+    /** Returns the id of the saved habit. */
+    suspend fun insertHabit(habit: Habit): Int = habitDao.insertHabit(habit).toInt()
 
     suspend fun deleteHabit(habit: Habit) {
         habitDao.deleteHabitWithLogs(habit)

@@ -4,11 +4,11 @@ import com.cemserdar.habittracker.data.Habit
 import com.cemserdar.habittracker.data.HabitDao
 import com.cemserdar.habittracker.data.HabitLog
 import com.cemserdar.habittracker.data.HabitRepository
+import com.cemserdar.habittracker.reminder.HabitReminders
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -20,7 +20,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import java.time.Duration
@@ -33,6 +34,7 @@ class HabitViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
     private val dao = FakeHabitDao()
+    private val reminders = FakeReminders()
     private val start = ZonedDateTime.of(2026, 12, 22, 23, 59, 0, 0, ZoneId.of("Europe/Istanbul"))
     private val water = Habit(id = 1, name = "Su", description = "", color = 0)
     private val book = Habit(id = 2, name = "Kitap", description = "", color = 0)
@@ -44,7 +46,7 @@ class HabitViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.createViewModel() =
-        HabitViewModel(HabitRepository(dao)) { start.plus(Duration.ofMillis(currentTime)) }
+        HabitViewModel(HabitRepository(dao), reminders) { start.plus(Duration.ofMillis(currentTime)) }
 
     @Test
     fun `deleting a habit removes its logs and keeps the others`() = runTest(dispatcher) {
@@ -68,24 +70,23 @@ class HabitViewModelTest {
         dao.habits.value = listOf(water)
         val viewModel = createViewModel()
         backgroundScope.launch { viewModel.trackToday() }
-        backgroundScope.launch { viewModel.todayLogs.collect {} }
         backgroundScope.launch { viewModel.habitsWithStreak.collect {} }
         runCurrent()
 
         viewModel.toggleHabitCompletion(water.id, true)
         runCurrent()
-        assertEquals(listOf("2026-12-22"), viewModel.todayLogs.value.map { it.dateCompleted })
+        assertEquals(setOf(LocalDate.of(2026, 12, 22)), viewModel.single().completedDates)
 
         advanceTimeBy(Duration.ofMinutes(2).toMillis())
         runCurrent()
         assertEquals(LocalDate.of(2026, 12, 23), viewModel.today.value)
-        assertTrue(viewModel.todayLogs.value.isEmpty())
-        assertEquals(1, viewModel.habitsWithStreak.value.single().currentStreak)
+        assertFalse(viewModel.today.value in viewModel.single().completedDates)
+        assertEquals(1, viewModel.single().currentStreak)
 
         viewModel.toggleHabitCompletion(water.id, true)
         runCurrent()
         assertEquals(listOf("2026-12-22", "2026-12-23"), dao.logs.value.map { it.dateCompleted })
-        assertEquals(2, viewModel.habitsWithStreak.value.single().currentStreak)
+        assertEquals(2, viewModel.single().currentStreak)
     }
 
     @Test
@@ -100,7 +101,76 @@ class HabitViewModelTest {
         runCurrent()
 
         assertEquals(LocalDate.of(2026, 12, 24), viewModel.today.value)
-        assertEquals(0, viewModel.habitsWithStreak.value.single().currentStreak)
+        assertEquals(0, viewModel.single().currentStreak)
+    }
+
+    @Test
+    fun `habits are null until the first load`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        backgroundScope.launch { viewModel.habitsWithStreak.collect {} }
+        assertNull(viewModel.habitsWithStreak.value)
+
+        runCurrent()
+        assertEquals(emptyList<HabitWithStreak>(), viewModel.habitsWithStreak.value)
+    }
+
+    @Test
+    fun `a forgotten day can be marked and joins the streak`() = runTest(dispatcher) {
+        dao.habits.value = listOf(water)
+        val viewModel = createViewModel()
+        backgroundScope.launch { viewModel.habitsWithStreak.collect {} }
+
+        viewModel.toggleHabitCompletion(water.id, true)
+        viewModel.toggleHabitCompletion(water.id, true, LocalDate.of(2026, 12, 21))
+        runCurrent()
+        assertEquals(2, viewModel.single().currentStreak)
+
+        viewModel.toggleHabitCompletion(water.id, false, LocalDate.of(2026, 12, 21))
+        runCurrent()
+        assertEquals(1, viewModel.single().currentStreak)
+    }
+
+    @Test
+    fun `reminder follows the saved habit`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+
+        viewModel.saveHabit(Habit(name = "Su", description = "", color = 0, reminderMinutes = 600))
+        runCurrent()
+        val saved = dao.habits.value.single()
+        assertEquals(mapOf(saved.id to 600), reminders.scheduled)
+
+        viewModel.saveHabit(saved.copy(name = "Su iç", reminderMinutes = null))
+        runCurrent()
+        assertEquals("Su iç", dao.habits.value.single().name)
+        assertEquals(emptyMap<Int, Int>(), reminders.scheduled)
+    }
+
+    @Test
+    fun `deleting a habit cancels its reminder`() = runTest(dispatcher) {
+        val habit = water.copy(reminderMinutes = 600)
+        dao.habits.value = listOf(habit)
+        val viewModel = createViewModel()
+        viewModel.restoreReminders()
+        runCurrent()
+        assertEquals(mapOf(habit.id to 600), reminders.scheduled)
+
+        viewModel.deleteHabit(habit)
+        runCurrent()
+        assertEquals(emptyMap<Int, Int>(), reminders.scheduled)
+    }
+
+    private fun HabitViewModel.single() = habitsWithStreak.value!!.single()
+}
+
+private class FakeReminders : HabitReminders {
+    val scheduled = mutableMapOf<Int, Int>()
+
+    override fun schedule(habitId: Int, minutesOfDay: Int) {
+        scheduled[habitId] = minutesOfDay
+    }
+
+    override fun cancel(habitId: Int) {
+        scheduled.remove(habitId)
     }
 }
 
@@ -110,8 +180,15 @@ private class FakeHabitDao : HabitDao {
 
     override fun getAllHabits(): Flow<List<Habit>> = habits
 
-    override suspend fun insertHabit(habit: Habit) {
-        habits.value = habits.value.filter { it.id != habit.id } + habit
+    override suspend fun getHabit(habitId: Int): Habit? = habits.value.find { it.id == habitId }
+
+    override suspend fun getHabitsWithReminder(): List<Habit> =
+        habits.value.filter { it.reminderMinutes != null }
+
+    override suspend fun insertHabit(habit: Habit): Long {
+        val id = if (habit.id != 0) habit.id else (habits.value.maxOfOrNull { it.id } ?: 0) + 1
+        habits.value = habits.value.filter { it.id != id } + habit.copy(id = id)
+        return id.toLong()
     }
 
     override suspend fun deleteHabit(habit: Habit) {
@@ -130,8 +207,8 @@ private class FakeHabitDao : HabitDao {
         logs.value = logs.value.filterNot { it.habitId == habitId && it.dateCompleted == dateCompleted }
     }
 
-    override fun getLogsForDate(date: String): Flow<List<HabitLog>> =
-        logs.map { list -> list.filter { it.dateCompleted == date } }
+    override suspend fun isCompleted(habitId: Int, date: String): Boolean =
+        logs.value.any { it.habitId == habitId && it.dateCompleted == date }
 
     override fun getAllLogs(): Flow<List<HabitLog>> = logs
 }

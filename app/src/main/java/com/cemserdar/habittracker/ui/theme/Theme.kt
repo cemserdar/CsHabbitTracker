@@ -7,30 +7,49 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Primary,
+    primary = PrimaryLight,
+    onPrimary = BackgroundDark,
+    primaryContainer = Primary,
+    onPrimaryContainer = Color.White,
     secondary = Accent,
-    background = BackgroundDark,
-    surface = SurfaceDark,
-    onPrimary = TextPrimaryDark,
     onSecondary = TextPrimaryDark,
+    secondaryContainer = PrimarySoftDark,
+    onSecondaryContainer = TextPrimaryDark,
+    tertiary = StreakDark,
+    background = BackgroundDark,
     onBackground = TextPrimaryDark,
-    onSurface = TextPrimaryDark
+    surface = SurfaceDark,
+    onSurface = TextPrimaryDark,
+    surfaceVariant = TrackDark,
+    onSurfaceVariant = TextSecondaryDark,
+    outline = Outline,
+    outlineVariant = DividerDark
 )
 
 private val LightColorScheme = lightColorScheme(
     primary = Primary,
-    secondary = Accent,
-    background = Background,
-    surface = Surface,
     onPrimary = Surface,
+    primaryContainer = Primary,
+    onPrimaryContainer = Color.White,
+    secondary = Accent,
     onSecondary = Surface,
+    secondaryContainer = PrimarySoft,
+    onSecondaryContainer = TextPrimary,
+    tertiary = Streak,
+    background = Background,
     onBackground = TextPrimary,
-    onSurface = TextPrimary
+    surface = Surface,
+    onSurface = TextPrimary,
+    surfaceVariant = Track,
+    onSurfaceVariant = TextSecondary,
+    outline = Outline,
+    outlineVariant = Divider
 )
 
 @Composable
