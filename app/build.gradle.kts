@@ -21,6 +21,18 @@ android {
         }
     }
 
+    signingConfigs {
+        // Depodaki sabit anahtar yalnızca debug APK'ları içindir; her derleme aynı imzayı
+        // taşıdığı için yeni APK, eskisinin üzerine veri kaybetmeden kurulur.
+        // Google Play için ayrı ve gizli bir anahtar gerekir.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

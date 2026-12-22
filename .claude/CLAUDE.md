@@ -14,4 +14,4 @@ Bu projede [AI Olaf Team](https://github.com/cemserdar/ai-olaf-team) kullanılı
 
 ## Yayın
 
-`.github/workflows/android-release.yml` her dala yapılan her push'ta herkese açık bir GitHub sürümü yayımlar. Uygulamayı değiştirmeyen commit'lerin mesajına `[skip ci]` ekle.
+`.github/workflows/android-release.yml` her dala yapılan her push'ta kurulabilir bir APK derler; `main`'e yapılan push ayrıca herkese açık bir GitHub sürümü yayımlar. Cem APK'nın her seferinde otomatik derlenmesini istiyor: uygulamayı değiştiren commit'lere `[skip ci]` ekleme.

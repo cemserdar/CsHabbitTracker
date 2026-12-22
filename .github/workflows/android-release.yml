@@ -44,8 +44,25 @@ jobs:
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
 
-      # 6. Otomatik GitHub Sürümü Oluşturma ve Dosyayı Ekleme
+      # 6. Telefona doğrudan kurulabilen (debug anahtarıyla imzalı) APK
+      # Release APK'sı imzasız olduğu için Android onu kurmaz.
+      - name: Build Installable APK
+        run: |
+          ./gradlew assembleDebug
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/HabitTracker-${{ github.run_number }}.apk"
+
+      - name: Upload Installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: dist/*.apk
+          if-no-files-found: error
+
+      # 7. Otomatik GitHub Sürümü Oluşturma ve Dosyayı Ekleme
+      # Yalnızca main'e gelen değişiklikler herkese açık sürüm yayımlar.
       - name: Create Release and Upload Asset
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}-${{ github.sha }}
@@ -56,7 +73,7 @@ jobs:
           draft: false
           prerelease: false
           files: |
-            app/build/outputs/apk/release/*.apk
+            dist/*.apk
             app/build/outputs/bundle/release/*.aab
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
