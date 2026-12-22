@@ -4,16 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.cemserdar.habittracker.data.Habit
-import com.cemserdar.habittracker.data.HabitLog
 import com.cemserdar.habittracker.data.HabitRepository
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import com.cemserdar.habittracker.reminder.HabitReminders
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Duration
@@ -24,11 +22,13 @@ import java.time.format.DateTimeFormatter
 data class HabitWithStreak(
     val habit: Habit,
     val currentStreak: Int,
-    val bestStreak: Int
+    val bestStreak: Int,
+    val completedDates: Set<LocalDate>
 )
 
 class HabitViewModel(
     private val repository: HabitRepository,
+    private val reminders: HabitReminders,
     private val now: () -> ZonedDateTime = { ZonedDateTime.now() }
 ) : ViewModel() {
 
@@ -37,7 +37,8 @@ class HabitViewModel(
     private val _today = MutableStateFlow(now().toLocalDate())
     val today: StateFlow<LocalDate> = _today.asStateFlow()
 
-    val habitsWithStreak: StateFlow<List<HabitWithStreak>> = combine(
+    /** Null until the first load finishes, so the UI can tell "loading" from "no habits". */
+    val habitsWithStreak: StateFlow<List<HabitWithStreak>?> = combine(
         repository.allHabits,
         repository.allLogs,
         today
@@ -50,14 +51,9 @@ class HabitViewModel(
             val currentStreak = calculateCurrentStreak(habitLogs, currentDate)
             val bestStreak = calculateBestStreak(habitLogs)
             
-            HabitWithStreak(habit, currentStreak, bestStreak)
+            HabitWithStreak(habit, currentStreak, bestStreak, habitLogs.toSet())
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val todayLogs: StateFlow<List<HabitLog>> = today
-        .flatMapLatest { date -> repository.getLogsForDate(date.format(dateFormatter)) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /**
      * Keeps [today] in step with the calendar until cancelled. Restart it whenever the UI becomes
@@ -73,31 +69,37 @@ class HabitViewModel(
         }
     }
 
-    fun addHabit(name: String, description: String, color: Long) {
+    /** Adds [habit], or replaces the saved one when its id already exists. */
+    fun saveHabit(habit: Habit) {
         viewModelScope.launch {
-            repository.insertHabit(Habit(name = name, description = description, color = color))
-        }
-    }
-
-    fun updateHabit(habit: Habit) {
-        viewModelScope.launch {
-            repository.insertHabit(habit)
+            val id = repository.insertHabit(habit)
+            if (habit.reminderMinutes != null) reminders.schedule(id, habit.reminderMinutes)
+            else reminders.cancel(id)
         }
     }
 
     fun deleteHabit(habit: Habit) {
         viewModelScope.launch {
             repository.deleteHabit(habit)
+            reminders.cancel(habit.id)
         }
     }
 
-    fun toggleHabitCompletion(habitId: Int, isCompleted: Boolean) {
-        val date = today.value.format(dateFormatter)
+    fun toggleHabitCompletion(habitId: Int, isCompleted: Boolean, date: LocalDate = today.value) {
         viewModelScope.launch {
-            repository.toggleHabitCompletion(habitId, date, isCompleted)
+            repository.toggleHabitCompletion(habitId, date.format(dateFormatter), isCompleted)
         }
     }
-    
+
+    /** Alarms are lost on a force stop and are not part of a device backup, so set them again. */
+    fun restoreReminders() {
+        viewModelScope.launch {
+            repository.getHabitsWithReminder().forEach { habit ->
+                habit.reminderMinutes?.let { reminders.schedule(habit.id, it) }
+            }
+        }
+    }
+
     private fun calculateCurrentStreak(dates: List<LocalDate>, today: LocalDate): Int {
         if (dates.isEmpty()) return 0
         
@@ -144,11 +146,14 @@ class HabitViewModel(
     }
 }
 
-class HabitViewModelFactory(private val repository: HabitRepository) : ViewModelProvider.Factory {
+class HabitViewModelFactory(
+    private val repository: HabitRepository,
+    private val reminders: HabitReminders
+) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(HabitViewModel::class.java)) {
             @Suppress("UNCHECKED_CAST")
-            return HabitViewModel(repository) as T
+            return HabitViewModel(repository, reminders) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
     }

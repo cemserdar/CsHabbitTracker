@@ -28,6 +28,17 @@ fun AppNavigation(
         composable("add_habit") {
             AddHabitScreen(
                 viewModel = viewModel,
+                habitId = null,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+        composable(
+            route = "edit_habit/{habitId}",
+            arguments = listOf(navArgument("habitId") { type = NavType.IntType })
+        ) { backStackEntry ->
+            AddHabitScreen(
+                viewModel = viewModel,
+                habitId = backStackEntry.arguments?.getInt("habitId"),
                 onNavigateBack = { navController.popBackStack() }
             )
         }
@@ -39,6 +50,7 @@ fun AppNavigation(
             HabitDetailScreen(
                 habitId = habitId,
                 viewModel = viewModel,
+                onEdit = { navController.navigate("edit_habit/$habitId") },
                 onNavigateBack = { navController.popBackStack() }
             )
         }

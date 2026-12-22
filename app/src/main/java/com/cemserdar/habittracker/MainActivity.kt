@@ -13,6 +13,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.cemserdar.habittracker.data.AppDatabase
 import com.cemserdar.habittracker.data.HabitRepository
+import com.cemserdar.habittracker.reminder.AlarmHabitReminders
 import com.cemserdar.habittracker.ui.navigation.AppNavigation
 import com.cemserdar.habittracker.ui.theme.HabitTrackerTheme
 import com.cemserdar.habittracker.viewmodel.HabitViewModel
@@ -25,12 +26,13 @@ class MainActivity : ComponentActivity() {
     private val repository by lazy { HabitRepository(database.habitDao()) }
     
     private val viewModel: HabitViewModel by viewModels {
-        HabitViewModelFactory(repository)
+        HabitViewModelFactory(repository, AlarmHabitReminders(applicationContext))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        viewModel.restoreReminders()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.trackToday()

@@ -14,8 +14,14 @@ interface HabitDao {
     @Query("SELECT * FROM habits ORDER BY createdAt DESC")
     fun getAllHabits(): Flow<List<Habit>>
 
+    @Query("SELECT * FROM habits WHERE id = :habitId")
+    suspend fun getHabit(habitId: Int): Habit?
+
+    @Query("SELECT * FROM habits WHERE reminderMinutes IS NOT NULL")
+    suspend fun getHabitsWithReminder(): List<Habit>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertHabit(habit: Habit)
+    suspend fun insertHabit(habit: Habit): Long
 
     @Delete
     suspend fun deleteHabit(habit: Habit)
@@ -35,9 +41,9 @@ interface HabitDao {
     @Query("DELETE FROM habit_logs WHERE habitId = :habitId AND dateCompleted = :dateCompleted")
     suspend fun deleteHabitLog(habitId: Int, dateCompleted: String)
 
-    @Query("SELECT * FROM habit_logs WHERE dateCompleted = :date")
-    fun getLogsForDate(date: String): Flow<List<HabitLog>>
-    
+    @Query("SELECT EXISTS(SELECT 1 FROM habit_logs WHERE habitId = :habitId AND dateCompleted = :date)")
+    suspend fun isCompleted(habitId: Int, date: String): Boolean
+
     @Query("SELECT * FROM habit_logs")
     fun getAllLogs(): Flow<List<HabitLog>>
 }
