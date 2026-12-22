@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -18,6 +19,15 @@ interface HabitDao {
 
     @Delete
     suspend fun deleteHabit(habit: Habit)
+
+    @Query("DELETE FROM habit_logs WHERE habitId = :habitId")
+    suspend fun deleteLogsForHabit(habitId: Int)
+
+    @Transaction
+    suspend fun deleteHabitWithLogs(habit: Habit) {
+        deleteLogsForHabit(habit.id)
+        deleteHabit(habit)
+    }
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertHabitLog(log: HabitLog)
