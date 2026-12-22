@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cemserdar.habittracker.data.Habit
@@ -144,6 +145,7 @@ private fun HabitListScreen(
                 }
             }
             items(completed, key = { it.habit.id }) { card(it, true)(Modifier.animateItemPlacement()) }
+            item(key = "developer") { DeveloperCredit(Modifier.animateItemPlacement()) }
         }
     }
 }
@@ -162,6 +164,19 @@ private fun ScreenHeader(today: LocalDate, title: String) {
             color = MaterialTheme.colorScheme.onBackground
         )
     }
+}
+
+@Composable
+private fun DeveloperCredit(modifier: Modifier = Modifier) {
+    Text(
+        text = "Geliştirici: b3arbyte",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 14.dp)
+    )
 }
 
 @Composable
@@ -446,6 +461,7 @@ private fun FirstHabitScreen(today: LocalDate, onPick: (Habit) -> Unit, onCreate
                     }
                 }
             }
+            item { DeveloperCredit() }
         }
     }
 }
