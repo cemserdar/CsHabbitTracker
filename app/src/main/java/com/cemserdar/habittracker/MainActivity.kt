@@ -8,12 +8,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.cemserdar.habittracker.data.AppDatabase
 import com.cemserdar.habittracker.data.HabitRepository
 import com.cemserdar.habittracker.ui.navigation.AppNavigation
 import com.cemserdar.habittracker.ui.theme.HabitTrackerTheme
 import com.cemserdar.habittracker.viewmodel.HabitViewModel
 import com.cemserdar.habittracker.viewmodel.HabitViewModelFactory
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     
@@ -26,6 +30,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.trackToday()
+            }
+        }
         
         setContent {
             HabitTrackerTheme {

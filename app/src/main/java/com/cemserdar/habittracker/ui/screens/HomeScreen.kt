@@ -24,7 +24,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.cemserdar.habittracker.viewmodel.HabitViewModel
 import com.cemserdar.habittracker.viewmodel.HabitWithStreak
-import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -37,6 +36,7 @@ fun HomeScreen(
 ) {
     val habitsWithStreak by viewModel.habitsWithStreak.collectAsState()
     val todayLogs by viewModel.todayLogs.collectAsState()
+    val today by viewModel.today.collectAsState()
     val completedHabitIds = todayLogs.map { it.habitId }.toSet()
 
     Scaffold(
@@ -44,7 +44,7 @@ fun HomeScreen(
             TopAppBar(
                 title = { 
                     Column {
-                        val currentDate = LocalDate.now().format(DateTimeFormatter.ofPattern("d MMMM", Locale("tr")))
+                        val currentDate = today.format(DateTimeFormatter.ofPattern("d MMMM", Locale("tr")))
                         Text(text = "Bugün", style = MaterialTheme.typography.titleLarge)
                         Text(text = currentDate, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                     }

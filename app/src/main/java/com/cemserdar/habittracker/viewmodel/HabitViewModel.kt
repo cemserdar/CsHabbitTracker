@@ -6,13 +6,19 @@ import androidx.lifecycle.viewModelScope
 import com.cemserdar.habittracker.data.Habit
 import com.cemserdar.habittracker.data.HabitLog
 import com.cemserdar.habittracker.data.HabitRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.Duration
 import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 data class HabitWithStreak(
@@ -21,30 +27,51 @@ data class HabitWithStreak(
     val bestStreak: Int
 )
 
-class HabitViewModel(private val repository: HabitRepository) : ViewModel() {
+class HabitViewModel(
+    private val repository: HabitRepository,
+    private val now: () -> ZonedDateTime = { ZonedDateTime.now() }
+) : ViewModel() {
 
     private val dateFormatter = DateTimeFormatter.ISO_LOCAL_DATE
     
-    val todayStr: String = LocalDate.now().format(dateFormatter)
+    private val _today = MutableStateFlow(now().toLocalDate())
+    val today: StateFlow<LocalDate> = _today.asStateFlow()
 
     val habitsWithStreak: StateFlow<List<HabitWithStreak>> = combine(
         repository.allHabits,
-        repository.allLogs
-    ) { habitList, logsList ->
+        repository.allLogs,
+        today
+    ) { habitList, logsList, currentDate ->
         habitList.map { habit ->
             val habitLogs = logsList.filter { it.habitId == habit.id }
                 .map { LocalDate.parse(it.dateCompleted, dateFormatter) }
                 .sortedDescending()
                 
-            val currentStreak = calculateCurrentStreak(habitLogs)
+            val currentStreak = calculateCurrentStreak(habitLogs, currentDate)
             val bestStreak = calculateBestStreak(habitLogs)
             
             HabitWithStreak(habit, currentStreak, bestStreak)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val todayLogs: StateFlow<List<HabitLog>> = repository.getLogsForDate(todayStr)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val todayLogs: StateFlow<List<HabitLog>> = today
+        .flatMapLatest { date -> repository.getLogsForDate(date.format(dateFormatter)) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /**
+     * Keeps [today] in step with the calendar until cancelled. Restart it whenever the UI becomes
+     * visible: [delay] does not advance while the device is asleep.
+     */
+    suspend fun trackToday() {
+        while (true) {
+            val current = now()
+            val date = current.toLocalDate()
+            _today.value = date
+            val nextMidnight = date.plusDays(1).atStartOfDay(current.zone)
+            delay(Duration.between(current, nextMidnight).toMillis() + 1)
+        }
+    }
 
     fun addHabit(name: String, description: String, color: Long) {
         viewModelScope.launch {
@@ -65,16 +92,17 @@ class HabitViewModel(private val repository: HabitRepository) : ViewModel() {
     }
 
     fun toggleHabitCompletion(habitId: Int, isCompleted: Boolean) {
+        val date = today.value.format(dateFormatter)
         viewModelScope.launch {
-            repository.toggleHabitCompletion(habitId, todayStr, isCompleted)
+            repository.toggleHabitCompletion(habitId, date, isCompleted)
         }
     }
     
-    private fun calculateCurrentStreak(dates: List<LocalDate>): Int {
+    private fun calculateCurrentStreak(dates: List<LocalDate>, today: LocalDate): Int {
         if (dates.isEmpty()) return 0
         
         var streak = 0
-        var expectedDate = LocalDate.now()
+        var expectedDate = today
         
         // If not completed today, maybe it was completed yesterday. Check yesterday.
         if (!dates.contains(expectedDate)) {

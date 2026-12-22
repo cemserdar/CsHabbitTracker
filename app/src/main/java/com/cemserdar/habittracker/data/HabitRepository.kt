@@ -17,7 +17,7 @@ class HabitRepository(private val habitDao: HabitDao) {
     }
 
     suspend fun deleteHabit(habit: Habit) {
-        habitDao.deleteHabit(habit)
+        habitDao.deleteHabitWithLogs(habit)
     }
 
     suspend fun toggleHabitCompletion(habitId: Int, date: String, isCompleted: Boolean) {
