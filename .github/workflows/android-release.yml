@@ -44,8 +44,22 @@ jobs:
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
 
-      # 6. Otomatik GitHub Sürümü Oluşturma ve Dosyayı Ekleme
+      # 6. Telefona doğrudan kurulabilen (debug anahtarıyla imzalı) APK
+      # Release APK'sı imzasız olduğu için Android onu kurmaz.
+      - name: Build Installable APK
+        run: ./gradlew assembleDebug
+
+      - name: Upload Installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      # 7. Otomatik GitHub Sürümü Oluşturma ve Dosyayı Ekleme
+      # Elle başlatılan derlemeler herkese açık sürüm yayımlamaz.
       - name: Create Release and Upload Asset
+        if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}-${{ github.sha }}
